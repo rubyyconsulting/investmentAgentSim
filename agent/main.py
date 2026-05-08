@@ -48,8 +48,10 @@ from agent.tools.dashboard_export import export_dashboard_data
 from agent.tools.git_sync import sync_dashboard_repo
 
 import os as _os
+from dotenv import load_dotenv as _load_dotenv
 
 _PROJECT_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+_load_dotenv(_os.path.join(_PROJECT_ROOT, ".env"))
 PLAN_PATH = _os.path.join(_PROJECT_ROOT, "data", "run1_plan.json")
 
 USAGE = """\
@@ -242,9 +244,23 @@ def cmd_run2(db_path: str = DB_PATH, plan_path: str = PLAN_PATH) -> None:
         sys.exit(1)
 
 
+def _is_nyse_trading_day() -> bool:
+    """Return True if today is a NYSE trading day (excludes weekends and holidays)."""
+    try:
+        import exchange_calendars as xcals
+        cal = xcals.get_calendar("XNYS")
+        today = date.today().isoformat()
+        return cal.is_session(today)
+    except Exception:
+        return True  # fail open — don't skip monitoring if calendar check errors
+
+
 def cmd_monitor(db_path: str = DB_PATH) -> None:
     """Intraday stop-loss and profit-target checker."""
     try:
+        if not _is_nyse_trading_day():
+            print(f"Market holiday today ({date.today()}) — skipping monitor")
+            return
         init_db(db_path)
         portfolio = get_portfolio_status(db_path)
 
